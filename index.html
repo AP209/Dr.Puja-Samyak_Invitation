@@ -5669,15 +5669,15 @@
       }
 
       function tryPlayMusic(silentIfMissing = false) {
-        if (!hasAudioSource()) {
-          if (!silentIfMissing) showToast("સંગીત ઉમેરવા BG_song.mp3 લિંક તપાસો.");
+        if (!hasAudioSource() || document.hidden || document.visibilityState === "hidden") {
+          if (!hasAudioSource() && !silentIfMissing) showToast("સંગીત ઉમેરવા BG_song.mp3 લિંક તપાસો.");
           setMusicUI(false);
           return;
         }
         const p = bgMusic.play();
         if (p && typeof p.then === "function") {
           p.then(() => {
-            if (userMuted) {
+            if (userMuted || document.hidden || document.visibilityState === "hidden") {
               bgMusic.pause();
               setMusicUI(false);
               return;
@@ -5693,7 +5693,7 @@
             }
           });
         } else {
-          if (userMuted) {
+          if (userMuted || document.hidden || document.visibilityState === "hidden") {
             bgMusic.pause();
             setMusicUI(false);
             return;
@@ -5720,7 +5720,7 @@
       }
 
       bgMusic.addEventListener("play", () => {
-        if (userMuted) {
+        if (userMuted || document.hidden || document.visibilityState === "hidden") {
           bgMusic.pause();
           setMusicUI(false);
           return;
@@ -5733,15 +5733,36 @@
         setMusicUI(false);
       });
 
+      function pauseMusicForBackground(resetIfClosed = false) {
+        removeAutoplayUnlock();
+        try {
+          bgMusic.pause();
+        } catch (_) {}
+        setMusicUI(false);
+        if (resetIfClosed) {
+          try {
+            bgMusic.currentTime = 0;
+          } catch (_) {}
+        }
+      }
+
       function resumeMusicIfAllowed() {
-        if (!userMuted && bgMusic.paused && WEDDING_CONFIG.music && WEDDING_CONFIG.music.autoplayOnLoad) {
+        if (!userMuted && !document.hidden && document.visibilityState !== "hidden" && bgMusic.paused && WEDDING_CONFIG.music && WEDDING_CONFIG.music.autoplayOnLoad) {
           tryPlayMusic(true);
         }
       }
 
+      // Immediately stop song when minimizing browser, switching app/tab, locking phone, or closing page
       document.addEventListener("visibilitychange", () => {
-        if (!document.hidden) resumeMusicIfAllowed();
+        if (document.hidden || document.visibilityState === "hidden") {
+          pauseMusicForBackground(false);
+        } else {
+          resumeMusicIfAllowed();
+        }
       });
+      document.addEventListener("freeze", () => pauseMusicForBackground(false));
+      window.addEventListener("pagehide", (e) => pauseMusicForBackground(!e.persisted));
+      window.addEventListener("beforeunload", () => pauseMusicForBackground(true));
       window.addEventListener("pageshow", resumeMusicIfAllowed);
 
       function startAutoplayOnLoad() {
